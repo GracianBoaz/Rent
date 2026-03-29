@@ -1,0 +1,5 @@
+{
+  "name": "RentAI",
+  "description": "High-end AI-curated rental marketplace for creative gear.",
+  "requestFramePermissions": ["geolocation"]
+}

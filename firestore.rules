@@ -1,0 +1,183 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {uid}
+    // Fields:
+    //   - uid: string (required) - The user's unique ID
+    //   - name: string (required) - The user's display name
+    //   - email: string (required) - The user's email address
+    //   - photoURL: string (optional) - The user's profile photo URL
+    //   - role: string (required) - 'client' or 'admin'
+    //   - rating: number (optional) - The user's average rating
+    //   - rentalsCompleted: number (optional) - The number of rentals completed
+    //   - createdAt: timestamp (optional) - When the user profile was created
+    //
+    // Collection: listings
+    // Document ID: {listingId}
+    // Fields:
+    //   - ownerId: string (required) - The UID of the owner
+    //   - title: string (required) - The title of the listing
+    //   - description: string (required) - A detailed description of the gear
+    //   - category: string (required) - The category of the gear
+    //   - pricePerDay: number (required) - The daily rental price
+    //   - images: list (required) - URLs of listing images
+    //   - specs: list (optional) - List of spec objects {icon, value}
+    //   - location: map (optional) - Map with {name, distance, lat, lng}
+    //   - rating: number (optional)
+    //   - isVerified: bool (optional)
+    //   - createdAt: timestamp (required)
+    //
+    // Collection: bookings
+    // Document ID: {bookingId}
+    // Fields:
+    //   - listingId: string (required)
+    //   - renterId: string (required)
+    //   - ownerId: string (required)
+    //   - startDate: timestamp (required)
+    //   - endDate: timestamp (required)
+    //   - totalAmount: number (required)
+    //   - status: string (required) - 'pending', 'confirmed', 'completed', 'cancelled'
+    //   - createdAt: timestamp (required)
+    //
+    // Collection: chats/{chatId}/messages
+    // Document ID: {messageId}
+    // Fields:
+    //   - chatId: string (required)
+    //   - senderId: string (required)
+    //   - text: string (required)
+    //   - timestamp: timestamp (required)
+    //   - status: string (required) - 'sent', 'read'
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+         (request.auth.token.email == "zzmmnaksk@gmail.com" && request.auth.token.email_verified == true)); // Default admin
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidUrl(url) {
+      return url is string &&
+        (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      return hasRequiredFields(['uid', 'name', 'email', 'role']) &&
+        hasOnlyAllowedFields(['uid', 'name', 'email', 'photoURL', 'role', 'rating', 'rentalsCompleted', 'createdAt']) &&
+        data.uid == request.auth.uid &&
+        data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+        isValidEmail(data.email) &&
+        (data.role == 'client' || data.role == 'admin') &&
+        (data.photoURL == null || isValidUrl(data.photoURL));
+    }
+
+    function isValidListing(data) {
+      return hasRequiredFields(['ownerId', 'title', 'category', 'pricePerDay', 'images', 'createdAt']) &&
+        hasOnlyAllowedFields(['ownerId', 'title', 'description', 'category', 'pricePerDay', 'images', 'specs', 'location', 'rating', 'isVerified', 'createdAt']) &&
+        data.ownerId == request.auth.uid &&
+        data.title is string && data.title.size() > 0 && data.title.size() < 200 &&
+        data.category is string &&
+        data.pricePerDay is number && data.pricePerDay > 0 &&
+        data.images is list && data.images.size() > 0 && data.images.size() <= 10 &&
+        (data.description == null || (data.description is string && data.description.size() < 2000));
+    }
+
+    function isValidBooking(data) {
+      return hasRequiredFields(['listingId', 'renterId', 'ownerId', 'startDate', 'endDate', 'totalAmount', 'status', 'createdAt']) &&
+        hasOnlyAllowedFields(['listingId', 'renterId', 'ownerId', 'startDate', 'endDate', 'totalAmount', 'status', 'createdAt']) &&
+        data.renterId == request.auth.uid &&
+        data.startDate is timestamp &&
+        data.endDate is timestamp &&
+        data.endDate > data.startDate &&
+        data.totalAmount is number && data.totalAmount > 0 &&
+        data.status in ['pending', 'confirmed', 'completed', 'cancelled'];
+    }
+
+    function isValidMessage(data) {
+      return hasRequiredFields(['chatId', 'senderId', 'text', 'timestamp', 'status']) &&
+        hasOnlyAllowedFields(['chatId', 'senderId', 'text', 'timestamp', 'status']) &&
+        data.senderId == request.auth.uid &&
+        data.text is string && data.text.size() > 0 && data.text.size() < 5000 &&
+        data.timestamp is timestamp &&
+        data.status in ['sent', 'read'];
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidUser(request.resource.data) && 
+        (request.resource.data.role == 'client' || isAdmin());
+      allow update: if isAuthenticated() && isValidUser(request.resource.data) && 
+        (isOwner(userId) && request.resource.data.role == resource.data.role || isAdmin());
+    }
+
+    match /listings/{listingId} {
+      allow read: if true;
+      allow create: if isAuthenticated() && isValidListing(request.resource.data);
+      allow update: if isAuthenticated() && isValidListing(request.resource.data) && 
+        (isOwner(resource.data.ownerId) || isAdmin());
+      allow delete: if isAuthenticated() && (isOwner(resource.data.ownerId) || isAdmin());
+    }
+
+    match /bookings/{bookingId} {
+      allow read: if isAuthenticated() && (isOwner(resource.data.renterId) || isOwner(resource.data.ownerId) || isAdmin());
+      allow create: if isAuthenticated() && isValidBooking(request.resource.data);
+      allow update: if isAuthenticated() && isValidBooking(request.resource.data) && 
+        (isOwner(resource.data.renterId) || isOwner(resource.data.ownerId) || isAdmin());
+    }
+
+    match /chats/{chatId} {
+      allow read: if isAuthenticated() && (chatId.matches(".*" + request.auth.uid + ".*") || isAdmin());
+      
+      match /messages/{messageId} {
+        allow read: if isAuthenticated() && (chatId.matches(".*" + request.auth.uid + ".*") || isAdmin());
+        allow create: if isAuthenticated() && isValidMessage(request.resource.data) && chatId.matches(".*" + request.auth.uid + ".*");
+      }
+    }
+
+    // Default deny
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}

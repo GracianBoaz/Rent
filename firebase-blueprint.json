@@ -1,0 +1,94 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "A user's profile information.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "The unique ID of the user." },
+        "name": { "type": "string", "description": "The user's display name." },
+        "email": { "type": "string", "format": "email", "description": "The user's email address." },
+        "photoURL": { "type": "string", "description": "The user's profile photo URL." },
+        "role": { "type": "string", "enum": ["client", "admin"], "description": "The user's role." },
+        "rating": { "type": "number", "description": "The user's average rating." },
+        "rentalsCompleted": { "type": "integer", "description": "The number of rentals completed." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the user profile was created." }
+      },
+      "required": ["uid", "name", "email", "role"]
+    },
+    "Listing": {
+      "title": "Gear Listing",
+      "description": "A rental listing for creative gear.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "The unique ID of the listing." },
+        "ownerId": { "type": "string", "description": "The UID of the owner." },
+        "title": { "type": "string", "description": "The title of the listing." },
+        "description": { "type": "string", "description": "A detailed description of the gear." },
+        "category": { "type": "string", "description": "The category of the gear (e.g., Camera, Drone)." },
+        "pricePerDay": { "type": "number", "description": "The daily rental price." },
+        "images": { "type": "array", "items": { "type": "string" }, "description": "URLs of listing images." },
+        "specs": { 
+          "type": "array", 
+          "items": { 
+            "type": "object",
+            "properties": {
+              "icon": { "type": "string" },
+              "value": { "type": "string" }
+            }
+          }
+        },
+        "location": {
+          "type": "object",
+          "properties": {
+            "name": { "type": "string" },
+            "distance": { "type": "string" },
+            "lat": { "type": "number" },
+            "lng": { "type": "number" }
+          }
+        },
+        "rating": { "type": "number" },
+        "isVerified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "category", "pricePerDay", "images"]
+    },
+    "Booking": {
+      "title": "Booking Record",
+      "description": "A record of a rental booking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "listingId": { "type": "string" },
+        "renterId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "startDate": { "type": "string", "format": "date-time" },
+        "endDate": { "type": "string", "format": "date-time" },
+        "totalAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "completed", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["listingId", "renterId", "ownerId", "startDate", "endDate", "totalAmount", "status"]
+    },
+    "ChatMessage": {
+      "title": "Chat Message",
+      "description": "A single message in a chat conversation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "chatId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "text": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["sent", "read"] }
+      },
+      "required": ["chatId", "senderId", "text", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": { "schema": "User", "description": "User profiles." },
+    "/listings/{listingId}": { "schema": "Listing", "description": "Gear listings." },
+    "/bookings/{bookingId}": { "schema": "Booking", "description": "Rental bookings." },
+    "/chats/{chatId}/messages/{messageId}": { "schema": "ChatMessage", "description": "Messages within a chat." }
+  }
+}
